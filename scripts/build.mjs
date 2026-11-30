@@ -11,4 +11,9 @@ for (const file of ['pdf.mjs', 'pdf.worker.mjs']) {
 for (const path of ['LICENSE', 'cmaps', 'standard_fonts', 'wasm', 'iccs', 'image_decoders']) {
   await cp(`${pdfjs}/${path}`, `dist/vendor/${path}`, { recursive: true });
 }
+const pdfium = 'node_modules/@embedpdf/pdfium';
+await cp(`${pdfium}/dist/index.browser.js`, 'dist/vendor/pdfium.mjs');
+await cp(`${pdfium}/dist/pdfium.wasm`, 'dist/vendor/pdfium.wasm');
+await cp(`${pdfium}/LICENSE`, 'dist/vendor/embedpdf-LICENSE');
+await cp(`${pdfium}/LICENSE.pdfium`, 'dist/vendor/pdfium-LICENSE');
 console.log('Web generada en dist/.');

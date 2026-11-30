@@ -19,6 +19,16 @@ h1 { margin: 0; font-size: 1.12rem; }
 .empty h1 { font-size: clamp(1.8rem, 4vw, 2.8rem); letter-spacing: -.05em; }
 .empty p, #status { color: #435474; }
 .workspace { display: grid; grid-template-columns: minmax(11rem, 15rem) minmax(0, 1fr); gap: 1rem; }
+.workspace.editing { grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr) minmax(15rem, 18rem); }
+.object-editor { align-self: start; border: 1px solid #d5dfed; border-radius: .9rem; padding: .9rem; background: #f8faff; }
+.object-editor h2 { margin: 0 0 .8rem; font-size: 1.05rem; }
+.object-editor fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.object-editor label { display: block; font-size: .85rem; margin: .55rem 0 .26rem; }
+.object-editor input, .object-editor select { width: 100%; padding: .52rem; font: inherit; border: 1px solid #cbd7e7; border-radius: .45rem; background: white; color: inherit; }
+.object-editor button { margin-top: .5rem; width: 100%; }
+.measurements { display: grid; grid-template-columns: 1fr 1fr; gap: 0 .55rem; }
+.measurements input { margin-top: .25rem; }
+.new-object { margin-top: .8rem; padding-top: .25rem; border-top: 1px solid #d5dfed; }
 .pages, .preview { border: 1px solid #d5dfed; border-radius: .9rem; padding: .9rem; background: #f8faff; }
 ol { display: grid; gap: .55rem; max-height: 68vh; overflow: auto; padding: .3rem; list-style: none; }
 li button { display: flex; align-items: center; gap: .45rem; width: 100%; text-align: left; overflow-wrap: anywhere; }
@@ -30,4 +40,5 @@ canvas { display: block; max-width: 100%; height: auto; margin: auto; background
 #status:empty { margin: 0; }
 footer { padding: .5rem 1rem 1.5rem; text-align: center; }
 footer a { color: #435474; }
-@media (max-width: 660px) { .workspace { grid-template-columns: 1fr; } ol { max-height: 9rem; } }
+@media (max-width: 900px) { .workspace.editing { grid-template-columns: minmax(0, 1fr) minmax(14rem, 17rem); } .editing .pages { grid-column: 1 / -1; } .editing ol { max-height: 9rem; } }
+@media (max-width: 660px) { .workspace, .workspace.editing { grid-template-columns: 1fr; } ol { max-height: 9rem; } }
