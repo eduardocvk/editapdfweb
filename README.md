@@ -4,6 +4,8 @@ Editor local en el navegador. Abre PDF, JPG o PNG, combina sus páginas, cambia 
 
 Pulsa **Editar objetos**. Haz doble clic en un texto para cambiarlo o pulsa **Añadir texto** y elige dónde escribir. Confirma con Intro y arrastra texto o imágenes para moverlos. Arrastra el tirador azul de una imagen para ajustar su tamaño. El panel lateral permite introducir medidas, sustituir imágenes y eliminar objetos. El editor conserva la fuente del texto cuando admite los caracteres y prueba Helvetica si hace falta. La edición se limita a objetos independientes de la página. El texto de un escaneo forma parte de la imagen. Los originales firmados o cifrados se abren sin edición de objetos.
 
+Las líneas partidas en fragmentos contiguos se seleccionan juntas. Al editar una línea agrupada se sustituye como texto real con Helvetica y se ajusta al ancho anterior. También puedes hacer doble clic en campos de texto, campos de selección simple y casillas AcroForm compatibles. Los formularios permanecen interactivos al descargar la copia.
+
 ## Desarrollo
 
 Requiere Node.js 24. Ejecuta `npm ci`, `npm test`, `npm run build` y `npm start`. Abre http://127.0.0.1:4173. La carpeta `dist` se puede servir desde alojamiento estático, incluido GitHub Pages.

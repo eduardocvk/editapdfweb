@@ -43,7 +43,7 @@
         <div id="paper" class="paper">
           <canvas id="canvas" tabindex="0" aria-label="Vista previa de la página"></canvas>
           <form id="inline-editor" class="inline-editor" hidden>
-            <input id="inline-text" type="text" maxlength="500" aria-label="Editar texto en la página" autocomplete="off">
+            <textarea id="inline-text" rows="1" maxlength="2000" aria-label="Editar texto en la página" autocomplete="off"></textarea>
             <button type="submit" aria-label="Aplicar texto en la página" title="Aplicar (Intro)">✓</button>
             <button id="cancel-inline" type="button" aria-label="Cancelar edición" title="Cancelar (Esc)">×</button>
           </form>
@@ -56,7 +56,7 @@
           <select id="object-list"></select>
           <div id="text-fields" hidden>
             <label for="object-text">Texto</label>
-            <input id="object-text" type="text" maxlength="500">
+            <textarea id="object-text" rows="3" maxlength="2000"></textarea>
             <p id="text-unavailable" class="help" hidden>Este texto usa un modo de dibujo especial.</p>
             <button id="apply-text" type="button">Aplicar texto</button>
           </div>
@@ -71,6 +71,7 @@
             <button id="replace-image" type="button" hidden>Sustituir imagen</button>
             <button id="delete-object" type="button">Eliminar objeto</button>
           </div>
+          <button id="toggle-checkbox" type="button" hidden>Marcar casilla</button>
           <input id="object-file" type="file" accept=".jpg,.jpeg,.png" hidden>
         </fieldset>
       </aside>
