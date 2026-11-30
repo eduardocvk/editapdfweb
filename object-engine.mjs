@@ -64,7 +64,14 @@ export function createObjectEngine(api) {
           const [x, y, right, top] = bounds;
           if (right <= x || top <= y) continue;
           const text = type === 1 && textPage ? textOf(object, textPage) : '';
-          items.push({ key, type, text, x, y, width: right - x, height: top - y,
+          const geometry = type === 1 ? buffer(24, address => {
+            const size = api.FPDFTextObj_GetFontSize(object, address) ? memory.getValue(address, 'float') : top - y;
+            if (!api.FPDFPageObj_GetMatrix(object, address)) return {};
+            const horizontal = Math.abs(memory.getValue(address + 4, 'float')) < .01 &&
+              Math.abs(memory.getValue(address + 8, 'float')) < .01;
+            return { baseline: memory.getValue(address + 20, 'float'), size: size * Math.abs(memory.getValue(address, 'float')), horizontal };
+          }) : {};
+          items.push({ key, type, text, x, y, width: right - x, height: top - y, ...geometry,
             textEditable: type === 1 && canEditText(api.FPDFTextObj_GetTextRenderMode(object)) });
         }
         return items;
@@ -106,7 +113,7 @@ export function createObjectEngine(api) {
     } finally { api.PDFiumExt_CloseFileWriter(writer); }
   }
 
-  function replaceFont(document, page, old, key, text) {
+  function replaceFont(document, page, old, key, text, width) {
     const replacement = buffer(24, address => {
       requireResult(api.FPDFTextObj_GetFontSize(old, address), 'No se pudo leer el tamaño del texto.');
       const size = memory.getValue(address, 'float');
@@ -126,6 +133,11 @@ export function createObjectEngine(api) {
         if (api.FPDFPageObj_GetStrokeWidth(old, address)) {
           api.FPDFPageObj_SetStrokeWidth(object, memory.getValue(address, 'float'));
         }
+        const bounds = boundsOf(object);
+        if (width && bounds && bounds[2] - bounds[0] > width) {
+          const scale = width / (bounds[2] - bounds[0]);
+          api.FPDFPageObj_Transform(object, scale, 0, 0, 1, bounds[0] * (1 - scale), 0);
+        }
         return object;
       } catch (error) { api.FPDFPageObj_Destroy(object); throw error; }
     });
@@ -144,20 +156,32 @@ export function createObjectEngine(api) {
       requireResult(api.FPDF_GetSignatureCount(document) === 0 && api.FPDF_GetSecurityHandlerRevision(document) < 0,
         'Este documento está firmado o protegido.');
       const adding = action === 'addText' || action === 'addImage';
+      const members = item?.members?.map(key => api.FPDFPage_GetObject(page, key));
       let object = adding
         ? (action === 'addText' ? api.FPDFPageObj_NewTextObj(document, 'Helvetica', change.size)
           : api.FPDFPageObj_NewImageObj(document))
         : api.FPDFPage_GetObject(page, item.key);
       requireResult(object && (adding || item.type === api.FPDFPageObj_GetType(object)), 'El objeto ya no está disponible.');
+      if (members) requireResult(members.every(member => member && api.FPDFPageObj_GetType(member) === 1),
+        'La selección de texto ya no está disponible.');
       try {
         if (action === 'remove') {
-          requireResult(api.FPDFPage_RemoveObject(page, object), 'No se pudo eliminar el objeto.');
-          api.FPDFPageObj_Destroy(object);
+          for (const member of members ?? [object]) {
+            requireResult(api.FPDFPage_RemoveObject(page, member), 'No se pudo eliminar el objeto.');
+            api.FPDFPageObj_Destroy(member);
+          }
         } else if (action === 'text' || action === 'addText') {
           if (!adding && !canEditText(api.FPDFTextObj_GetTextRenderMode(object))) {
             throw new Error('Este objeto usa una máscara de texto y no admite modificación.');
           }
-          if (substitute) replaceFont(document, page, object, item.key, change.text);
+          if (substitute) {
+            replaceFont(document, page, object, item.key, change.text, members && item.width);
+            for (const member of members?.filter(member => member !== object) ?? []) {
+              requireResult(api.FPDFPage_RemoveObject(page, member), 'No se pudo sustituir la línea completa.');
+              api.FPDFPageObj_Destroy(member);
+            }
+            if (members) changedKey -= item.members.filter(key => key < item.key).length;
+          }
           else setText(object, change.text);
           if (adding) api.FPDFPageObj_Transform(object, 1, 0, 0, 1, change.x, change.y);
         } else if (action === 'image' || action === 'addImage') {
@@ -167,7 +191,9 @@ export function createObjectEngine(api) {
           const sx = item.type === 3 ? change.width / item.width : 1;
           const sy = item.type === 3 ? change.height / item.height : 1;
           requireResult([sx, sy, change.x, change.y].every(Number.isFinite) && sx > 0 && sy > 0, 'Revisa las medidas.');
-          api.FPDFPageObj_Transform(object, sx, 0, 0, sy, change.x - item.x * sx, change.y - item.y * sy);
+          for (const member of members ?? [object]) {
+            api.FPDFPageObj_Transform(member, sx, 0, 0, sy, change.x - item.x * sx, change.y - item.y * sy);
+          }
         } else {
           throw new Error('Operación desconocida.');
         }
@@ -182,7 +208,7 @@ export function createObjectEngine(api) {
     });
     const updated = inspect(output, index);
     if (action === 'text' || action === 'addText') {
-      if (updated.find(entry => entry.key === changedKey)?.text !== change.text) {
+      if (updated.find(entry => entry.key === changedKey)?.text.trim() !== change.text.trim()) {
         throw new FontEditError('La fuente no conserva todos los caracteres. El cambio no se ha aplicado.');
       }
     }
@@ -190,6 +216,7 @@ export function createObjectEngine(api) {
   }
 
   function edit(bytes, index, change) {
+    if (change.action === 'text' && change.item.members) return editOnce(bytes, index, change, true);
     try { return editOnce(bytes, index, change, false); }
     catch (error) {
       if (change.action !== 'text' || !(error instanceof FontEditError)) throw error;

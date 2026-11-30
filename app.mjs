@@ -2,10 +2,13 @@ import * as pdfjs from './vendor/pdf.mjs';
 import * as pdfLib from './vendor/pdf-lib.mjs';
 import { createPdfOperations } from './pdf-operations.mjs';
 import { createObjectEngine } from './object-engine.mjs';
+import { groupTextLines } from './text-lines.mjs';
+import { createFormEditor } from './form-fields.mjs';
 
 const vendor = new URL('./vendor/', import.meta.url);
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.mjs', vendor).href;
 const operations = createPdfOperations(pdfLib);
+const forms = createFormEditor(pdfLib);
 const get = id => document.getElementById(id);
 const pages = [];
 let selected = 0;
@@ -173,10 +176,14 @@ async function showObjects(entry) {
   try {
     const editor = await getEngine();
     if (sequence !== objectSequence || entry !== pages[selected] || busy || !editing) return;
-    objects = editor.inspect(entry.source.bytes, entry.index);
+    const pageObjects = groupTextLines(editor.inspect(entry.source.bytes, entry.index));
+    objects = [...pageObjects, ...forms.fields(entry.source.document, entry.index)];
     const choices = objects.map(object => new Option(object.type === 3 ? `Imagen ${object.key + 1}`
+      : object.form ? `${object.type === 7 ? (object.checked ? '☑' : '☐') : 'Campo'} · ${object.name}`
       : (object.text || 'Texto sin mapa Unicode').slice(0, 105), object.key));
     get('object-list').replaceChildren(new Option('Selecciona un objeto', ''), ...choices);
+    const grouped = objects.find(object => object.members?.includes(objectKey));
+    if (grouped) objectKey = grouped.key;
     if (!selectedObject()) objectKey = null;
     get('object-controls').disabled = false;
     get('place-text').disabled = get('add-image').disabled = false;
@@ -191,7 +198,9 @@ function updateObjectControls() {
   const image = object?.type === 3;
   get('object-list').value = object?.key ?? '';
   get('text-fields').hidden = object?.type !== 1;
-  get('position-fields').hidden = !object;
+  get('position-fields').hidden = !object || !!object.form;
+  get('toggle-checkbox').hidden = object?.type !== 7;
+  get('toggle-checkbox').textContent = object?.checked ? 'Desmarcar casilla' : 'Marcar casilla';
   get('object-text').value = object?.text ?? '';
   get('object-text').readOnly = !object?.textEditable;
   get('apply-text').disabled = !object?.textEditable;
@@ -216,7 +225,9 @@ async function applyObjectChange(createChange) {
     const editor = await getEngine();
     const geometry = oldSource.document.getPage(entry.index).getSize();
     const change = await createChange(item, geometry);
-    const result = editor.edit(oldSource.bytes, entry.index, change);
+    const result = change.action === 'form'
+      ? await forms.update(oldSource.bytes, entry.index, change.item, change.text)
+      : editor.edit(oldSource.bytes, entry.index, change);
     const source = await operations.loadPdf(result.bytes);
     if (source.document.getPageCount() !== oldSource.document.getPageCount()) throw new Error('La copia perdió páginas.');
     source.name = oldSource.name;
@@ -226,7 +237,8 @@ async function applyObjectChange(createChange) {
     if (!pages.some(page => page.source === oldSource)) await oldSource.preview.destroy();
     objectKey = change.action === 'remove' ? null : result.changedKey ?? objectKey;
     get('status').textContent = result.substitutedFont
-      ? 'Texto aplicado con Helvetica porque la fuente original no admite todos los caracteres.'
+      ? (change.item?.members ? 'Línea unificada con Helvetica. Descarga el PDF para guardarla.'
+        : 'Texto aplicado con Helvetica porque la fuente original no admite todos los caracteres.')
       : 'Cambio aplicado. Descarga el PDF para guardarlo.';
     return true;
   } catch (error) {
@@ -268,7 +280,8 @@ get('edit').onclick = () => {
 };
 get('object-list').onchange = event => {
   closeInline(false);
-  objectKey = event.target.value === '' ? null : Number(event.target.value);
+  const key = event.target.value;
+  objectKey = !key ? null : key.startsWith('field:') ? key : Number(key);
   updateObjectControls();
 };
 function pagePoint(event) {
@@ -288,11 +301,15 @@ function positionInline() {
   const area = get('canvas').getBoundingClientRect();
   const { viewport, buffer } = frame;
   const [x, y] = viewport.convertToViewportPoint(inlineDraft.x, inlineDraft.top);
-  const width = Math.min(320, area.width);
+  const projectedWidth = Math.abs((inlineDraft.item?.width ?? 0) * viewport.scale * area.width / buffer.width);
+  const width = Math.min(Math.max(320, projectedWidth + 72), area.width);
   const editor = get('inline-editor');
+  const input = get('inline-text');
   editor.style.width = `${width}px`;
+  input.style.height = 'auto';
+  input.style.height = `${Math.min(145, Math.max(32, input.scrollHeight + 2))}px`;
   editor.style.left = `${Math.max(0, Math.min(area.width - width, x * area.width / buffer.width))}px`;
-  editor.style.top = `${Math.max(0, Math.min(area.height - 36, y * area.height / buffer.height))}px`;
+  editor.style.top = `${Math.max(0, Math.min(area.height - editor.offsetHeight, y * area.height / buffer.height))}px`;
 }
 
 function openInline(item, x, y) {
@@ -330,14 +347,20 @@ get('inline-editor').onsubmit = async event => {
   const text = get('inline-text').value;
   if (draft.item && text === draft.item.text) { closeInline(); return; }
   const success = await applyObjectChange(() => draft.item
-    ? { action: 'text', item: draft.item, text }
+    ? { action: draft.item.form ? 'form' : 'text', item: draft.item, text }
     : { action: 'addText', text, size: 14, x: draft.x, y: draft.y });
   if (success) closeInline();
   else if (inlineDraft === draft) get('inline-text').focus();
 };
 get('cancel-inline').onclick = () => closeInline();
+get('inline-text').oninput = positionInline;
 get('inline-editor').onkeydown = event => {
   if (event.key === 'Escape' && !busy) { event.preventDefault(); closeInline(); }
+  if (event.key === 'Enter' && event.target === get('inline-text') &&
+      !(event.shiftKey && inlineDraft?.item?.multiline)) {
+    event.preventDefault();
+    if (!event.isComposing) get('inline-editor').requestSubmit();
+  }
 };
 
 const surface = get('canvas');
@@ -359,7 +382,7 @@ surface.onpointerdown = event => {
   const item = resizing ? previous : hitObject(x, y);
   objectKey = item?.key ?? null;
   updateObjectControls();
-  if (item) {
+  if (item && !item.form) {
     drag = { item, x, y, resizing, clientX: event.clientX, clientY: event.clientY, pointer: event.pointerId };
     surface.setPointerCapture(event.pointerId);
   }
@@ -394,18 +417,24 @@ surface.ondblclick = event => {
   if (!editing || !frame || inlineDraft || get('object-controls').disabled) return;
   const item = hitObject(...pagePoint(event));
   if (item?.type === 1) openInline(item);
+  if (item?.type === 7) toggleCheckbox(item);
 };
 surface.onkeydown = event => {
   const item = selectedObject();
   if (!editing || busy || !item) return;
   if (event.key === 'Enter' && item.type === 1) { event.preventDefault(); openInline(item); }
-  if (event.key === 'Delete') {
+  if (event.key === 'Enter' && item.type === 7) { event.preventDefault(); toggleCheckbox(item); }
+  if (event.key === 'Delete' && !item.form) {
     event.preventDefault();
     void applyObjectChange(() => ({ action: 'remove', item }));
   }
 };
 window.addEventListener('resize', positionInline);
-get('apply-text').onclick = () => void applyObjectChange(item => ({ item, action: 'text', text: get('object-text').value }));
+get('apply-text').onclick = () => void applyObjectChange(item => ({ item, action: item.form ? 'form' : 'text', text: get('object-text').value }));
+function toggleCheckbox(item) {
+  void applyObjectChange(() => ({ item, action: 'form', text: !item.checked }));
+}
+get('toggle-checkbox').onclick = () => toggleCheckbox(selectedObject());
 get('apply-position').onclick = () => void applyObjectChange(item => ({
   item, action: 'position', x: get('object-x').valueAsNumber, y: get('object-y').valueAsNumber,
   width: get('object-w').valueAsNumber, height: get('object-h').valueAsNumber
