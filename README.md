@@ -2,7 +2,7 @@
 
 Editor local en el navegador. Abre PDF, JPG o PNG, combina sus páginas, cambia el orden, gira, duplica y elimina. Descarga el resultado como PDF.
 
-Pulsa **Editar objetos** y selecciona un objeto en la página o en la lista. Puedes editar texto existente si su fuente acepta los caracteres, moverlo o eliminarlo. Puedes añadir texto y añadir, sustituir, mover, redimensionar o eliminar imágenes. La edición se limita a objetos independientes de la página. El texto de un escaneo forma parte de la imagen. Los originales firmados o cifrados se abren sin edición de objetos.
+Pulsa **Editar objetos**. Haz doble clic en un texto para cambiarlo o pulsa **Añadir texto** y elige dónde escribir. Confirma con Intro y arrastra texto o imágenes para moverlos. Arrastra el tirador azul de una imagen para ajustar su tamaño. El panel lateral permite introducir medidas, sustituir imágenes y eliminar objetos. El editor conserva la fuente del texto cuando admite los caracteres y prueba Helvetica si hace falta. La edición se limita a objetos independientes de la página. El texto de un escaneo forma parte de la imagen. Los originales firmados o cifrados se abren sin edición de objetos.
 
 ## Desarrollo
 

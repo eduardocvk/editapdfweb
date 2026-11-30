@@ -28,7 +28,7 @@ h1 { margin: 0; font-size: 1.12rem; }
 .object-editor button { margin-top: .5rem; width: 100%; }
 .measurements { display: grid; grid-template-columns: 1fr 1fr; gap: 0 .55rem; }
 .measurements input { margin-top: .25rem; }
-.new-object { margin-top: .8rem; padding-top: .25rem; border-top: 1px solid #d5dfed; }
+.help { font-size: .83rem; color: #435474; }
 .pages, .preview { border: 1px solid #d5dfed; border-radius: .9rem; padding: .9rem; background: #f8faff; }
 ol { display: grid; gap: .55rem; max-height: 68vh; overflow: auto; padding: .3rem; list-style: none; }
 li button { display: flex; align-items: center; gap: .45rem; width: 100%; text-align: left; overflow-wrap: anywhere; }
@@ -36,6 +36,14 @@ li button[aria-current="true"] { background: #e0e9ff; border-color: #5479dc; }
 .preview { background: #e3eaf5; text-align: center; min-height: 60vh; }
 .preview-controls { justify-content: center; margin-bottom: .85rem; }
 canvas { display: block; max-width: 100%; height: auto; margin: auto; background: white; box-shadow: 0 4px 24px #24385522; }
+.paper { position: relative; width: fit-content; max-width: 100%; margin: auto; }
+.editing canvas { touch-action: none; cursor: move; }
+.placing canvas { cursor: text; }
+.inline-editor { position: absolute; z-index: 1; display: flex; gap: 3px; max-width: 100%; padding: 3px;
+  border: 2px solid #234ec9; border-radius: 6px; background: #edf2ff; box-shadow: 0 2px 8px #24385544; }
+.inline-editor input { min-width: 0; width: 100%; font: inherit; color: #18233c; border: 0; padding: .28rem .35rem; }
+.inline-editor button { padding: .2rem .45rem; }
+button[aria-pressed="true"] { background: #e0e9ff; border-color: #5479dc; }
 #status { margin: 0 0 .75rem; }
 #status:empty { margin: 0; }
 footer { padding: .5rem 1rem 1.5rem; text-align: center; }
