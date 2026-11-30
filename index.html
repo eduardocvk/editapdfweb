@@ -37,8 +37,17 @@
           <button id="duplicate" type="button">Duplicar</button>
           <button id="remove" type="button">Eliminar</button>
           <button id="edit" type="button" aria-pressed="false">Editar objetos</button>
+          <button id="place-text" type="button" aria-pressed="false" hidden>Añadir texto</button>
+          <button id="add-image" type="button" hidden>Añadir imagen</button>
         </div>
-        <canvas id="canvas" aria-label="Vista previa de la página"></canvas>
+        <div id="paper" class="paper">
+          <canvas id="canvas" tabindex="0" aria-label="Vista previa de la página"></canvas>
+          <form id="inline-editor" class="inline-editor" hidden>
+            <input id="inline-text" type="text" maxlength="500" aria-label="Editar texto en la página" autocomplete="off">
+            <button type="submit" aria-label="Aplicar texto en la página" title="Aplicar (Intro)">✓</button>
+            <button id="cancel-inline" type="button" aria-label="Cancelar edición" title="Cancelar (Esc)">×</button>
+          </form>
+        </div>
       </div>
       <aside id="object-editor" class="object-editor" hidden>
         <h2>Texto e imágenes</h2>
@@ -48,6 +57,7 @@
           <div id="text-fields" hidden>
             <label for="object-text">Texto</label>
             <input id="object-text" type="text" maxlength="500">
+            <p id="text-unavailable" class="help" hidden>Este texto usa un modo de dibujo especial.</p>
             <button id="apply-text" type="button">Aplicar texto</button>
           </div>
           <div id="position-fields" hidden>
@@ -61,13 +71,7 @@
             <button id="replace-image" type="button" hidden>Sustituir imagen</button>
             <button id="delete-object" type="button">Eliminar objeto</button>
           </div>
-          <div class="new-object">
-            <label for="new-text">Texto nuevo</label>
-            <input id="new-text" type="text" maxlength="500">
-            <button id="add-text" type="button">Añadir texto</button>
-            <button id="add-image" type="button">Añadir imagen</button>
-            <input id="object-file" type="file" accept=".jpg,.jpeg,.png" hidden>
-          </div>
+          <input id="object-file" type="file" accept=".jpg,.jpeg,.png" hidden>
         </fieldset>
       </aside>
     </section>

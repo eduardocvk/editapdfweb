@@ -18,6 +18,9 @@ let objects = [];
 let engine;
 let frame;
 let imageAction = 'addImage';
+let placingText = false;
+let inlineDraft;
+let drag;
 
 function getEngine() {
   engine ??= (async () => {
@@ -72,6 +75,7 @@ async function addFiles(files) {
 }
 
 function refresh() {
+  if (inlineDraft?.entry !== pages[selected]) closeInline(false);
   get('empty').hidden = pages.length > 0;
   get('workspace').hidden = pages.length === 0;
   get('open').disabled = get('choose').disabled = busy;
@@ -82,6 +86,13 @@ function refresh() {
   get('edit').disabled = busy;
   get('edit').setAttribute('aria-pressed', String(editing));
   get('workspace').classList.toggle('editing', editing);
+  get('workspace').classList.toggle('placing', placingText);
+  for (const id of ['place-text', 'add-image']) {
+    get(id).hidden = !editing;
+    get(id).disabled = true;
+  }
+  get('place-text').setAttribute('aria-pressed', String(placingText));
+  get('inline-editor').inert = busy;
   get('object-editor').hidden = !editing;
   get('object-controls').disabled = true;
   for (const id of ['rotate', 'duplicate', 'remove']) get(id).disabled = busy;
@@ -136,12 +147,21 @@ function drawFrame() {
   context.drawImage(buffer, 0, 0);
   const object = editing && selectedObject();
   if (object) {
-    const [left, top] = viewport.convertToViewportPoint(object.x, object.y);
-    const [right, bottom] = viewport.convertToViewportPoint(object.x + object.width, object.y + object.height);
+    const dx = drag?.dx ?? 0;
+    const dy = drag?.dy ?? 0;
+    const [left, top] = viewport.convertToViewportPoint(object.x + dx, object.y + dy);
+    const width = drag?.width ?? object.width;
+    const height = drag?.height ?? object.height;
+    const [right, bottom] = viewport.convertToViewportPoint(object.x + width + dx, object.y + height + dy);
     context.strokeStyle = '#234ec9';
     context.lineWidth = 2;
     context.strokeRect(left, top, right - left, bottom - top);
+    if (object.type === 3) {
+      context.fillStyle = '#234ec9';
+      context.fillRect(right - 5, bottom - 5, 10, 10);
+    }
   }
+  positionInline();
 }
 
 function selectedObject() {
@@ -159,6 +179,7 @@ async function showObjects(entry) {
     get('object-list').replaceChildren(new Option('Selecciona un objeto', ''), ...choices);
     if (!selectedObject()) objectKey = null;
     get('object-controls').disabled = false;
+    get('place-text').disabled = get('add-image').disabled = false;
     updateObjectControls();
   } catch (error) {
     if (sequence === objectSequence && editing) get('status').textContent = error.message;
@@ -174,6 +195,7 @@ function updateObjectControls() {
   get('object-text').value = object?.text ?? '';
   get('object-text').readOnly = !object?.textEditable;
   get('apply-text').disabled = !object?.textEditable;
+  get('text-unavailable').hidden = !!object?.textEditable;
   get('replace-image').hidden = !image;
   get('width-label').hidden = get('height-label').hidden = !image;
   get('apply-position').textContent = image ? 'Aplicar posición y tamaño' : 'Aplicar posición';
@@ -184,7 +206,7 @@ function updateObjectControls() {
 }
 
 async function applyObjectChange(createChange) {
-  if (busy || !editing || !pages.length) return;
+  if (busy || !editing || !pages.length) return false;
   const entry = pages[selected];
   const oldSource = entry.source;
   const item = selectedObject();
@@ -202,9 +224,15 @@ async function applyObjectChange(createChange) {
     const duplicated = pages.filter(page => page.source === oldSource && page.index === entry.index).length > 1;
     for (const page of pages) if (page.source === oldSource && (!duplicated || page === entry)) page.source = source;
     if (!pages.some(page => page.source === oldSource)) await oldSource.preview.destroy();
-    if (change.action === 'remove') objectKey = null;
-    get('status').textContent = 'Cambio aplicado. Descarga el PDF para guardarlo.';
-  } catch (error) { get('status').textContent = error.message; }
+    objectKey = change.action === 'remove' ? null : result.changedKey ?? objectKey;
+    get('status').textContent = result.substitutedFont
+      ? 'Texto aplicado con Helvetica porque la fuente original no admite todos los caracteres.'
+      : 'Cambio aplicado. Descarga el PDF para guardarlo.';
+    return true;
+  } catch (error) {
+    get('status').textContent = error.message;
+    return false;
+  }
   finally { busy = false; refresh(); }
 }
 
@@ -231,29 +259,153 @@ async function imagePixels(file) {
 
 get('edit').onclick = () => {
   editing = !editing;
+  placingText = false;
+  closeInline(false);
   objectKey = null;
   objects = [];
-  get('status').textContent = '';
+  get('status').textContent = editing ? 'Doble clic para editar texto. Arrastra un objeto para moverlo.' : '';
   refresh();
 };
 get('object-list').onchange = event => {
+  closeInline(false);
   objectKey = event.target.value === '' ? null : Number(event.target.value);
   updateObjectControls();
 };
-get('canvas').onclick = event => {
-  if (!editing || !frame || get('object-controls').disabled) return;
-  const area = event.currentTarget.getBoundingClientRect();
+function pagePoint(event) {
+  const area = get('canvas').getBoundingClientRect();
   const { viewport, buffer } = frame;
-  const [x, y] = viewport.convertToPdfPoint((event.clientX - area.left) * buffer.width / area.width,
+  return viewport.convertToPdfPoint((event.clientX - area.left) * buffer.width / area.width,
     (event.clientY - area.top) * buffer.height / area.height);
-  objectKey = objects.findLast(object => x >= object.x && x <= object.x + object.width &&
-    y >= object.y && y <= object.y + object.height)?.key ?? null;
-  updateObjectControls();
+}
+
+function hitObject(x, y) {
+  return objects.findLast(object => x >= object.x && x <= object.x + object.width &&
+    y >= object.y && y <= object.y + object.height);
+}
+
+function positionInline() {
+  if (!inlineDraft || !frame || frame.entry !== inlineDraft.entry) return;
+  const area = get('canvas').getBoundingClientRect();
+  const { viewport, buffer } = frame;
+  const [x, y] = viewport.convertToViewportPoint(inlineDraft.x, inlineDraft.top);
+  const width = Math.min(320, area.width);
+  const editor = get('inline-editor');
+  editor.style.width = `${width}px`;
+  editor.style.left = `${Math.max(0, Math.min(area.width - width, x * area.width / buffer.width))}px`;
+  editor.style.top = `${Math.max(0, Math.min(area.height - 36, y * area.height / buffer.height))}px`;
+}
+
+function openInline(item, x, y) {
+  if (item && !item.textEditable) {
+    get('status').textContent = 'Este texto usa un modo de dibujo especial.';
+    return;
+  }
+  inlineDraft = { entry: pages[selected], item, x: item?.x ?? x, y: item?.y ?? y - 14, top: item ? item.y + item.height : y };
+  get('inline-editor').hidden = false;
+  const input = get('inline-text');
+  input.value = item?.text ?? '';
+  positionInline();
+  input.focus();
+  if (item) input.select();
+}
+
+function closeInline(focus = true) {
+  if (!inlineDraft) return;
+  inlineDraft = undefined;
+  get('inline-editor').hidden = true;
+  if (focus) get('canvas').focus({ preventScroll: true });
+}
+
+get('place-text').onclick = () => {
+  closeInline(false);
+  placingText = !placingText;
+  get('place-text').setAttribute('aria-pressed', String(placingText));
+  get('workspace').classList.toggle('placing', placingText);
+  get('status').textContent = placingText ? 'Pulsa en la página donde quieras escribir.' : '';
 };
+get('inline-editor').onsubmit = async event => {
+  event.preventDefault();
+  const draft = inlineDraft;
+  if (!draft || busy) return;
+  const text = get('inline-text').value;
+  if (draft.item && text === draft.item.text) { closeInline(); return; }
+  const success = await applyObjectChange(() => draft.item
+    ? { action: 'text', item: draft.item, text }
+    : { action: 'addText', text, size: 14, x: draft.x, y: draft.y });
+  if (success) closeInline();
+  else if (inlineDraft === draft) get('inline-text').focus();
+};
+get('cancel-inline').onclick = () => closeInline();
+get('inline-editor').onkeydown = event => {
+  if (event.key === 'Escape' && !busy) { event.preventDefault(); closeInline(); }
+};
+
+const surface = get('canvas');
+surface.onpointerdown = event => {
+  if (!editing || !frame || inlineDraft || event.button !== 0 || get('object-controls').disabled) return;
+  const [x, y] = pagePoint(event);
+  if (placingText) {
+    placingText = false;
+    get('workspace').classList.remove('placing');
+    get('place-text').setAttribute('aria-pressed', 'false');
+    openInline(null, x, y);
+    event.preventDefault();
+    return;
+  }
+  const previous = selectedObject();
+  const tolerance = 8 * frame.buffer.width / get('canvas').getBoundingClientRect().width / frame.viewport.scale;
+  const resizing = previous?.type === 3 && Math.abs(previous.x + previous.width - x) <= tolerance &&
+    Math.abs(previous.y + previous.height - y) <= tolerance;
+  const item = resizing ? previous : hitObject(x, y);
+  objectKey = item?.key ?? null;
+  updateObjectControls();
+  if (item) {
+    drag = { item, x, y, resizing, clientX: event.clientX, clientY: event.clientY, pointer: event.pointerId };
+    surface.setPointerCapture(event.pointerId);
+  }
+};
+surface.onpointermove = event => {
+  if (!drag || drag.pointer !== event.pointerId || !frame) return;
+  if (!drag.moving && Math.hypot(event.clientX - drag.clientX, event.clientY - drag.clientY) < 4) return;
+  const [x, y] = pagePoint(event);
+  drag.moving = true;
+  if (drag.resizing) {
+    const scale = Math.max(.02, (x - drag.item.x) / drag.item.width);
+    drag.width = drag.item.width * scale;
+    drag.height = drag.item.height * scale;
+  } else {
+    drag.dx = x - drag.x;
+    drag.dy = y - drag.y;
+  }
+  drawFrame();
+};
+surface.onpointerup = event => {
+  if (!drag || drag.pointer !== event.pointerId) return;
+  const { item, moving, dx = 0, dy = 0, width = item.width, height = item.height } = drag;
+  drag = undefined;
+  if (!moving) return;
+  void applyObjectChange(() => ({ action: 'position', item, x: item.x + dx, y: item.y + dy,
+    width, height }));
+};
+surface.onlostpointercapture = () => {
+  if (drag) { drag = undefined; drawFrame(); }
+};
+surface.ondblclick = event => {
+  if (!editing || !frame || inlineDraft || get('object-controls').disabled) return;
+  const item = hitObject(...pagePoint(event));
+  if (item?.type === 1) openInline(item);
+};
+surface.onkeydown = event => {
+  const item = selectedObject();
+  if (!editing || busy || !item) return;
+  if (event.key === 'Enter' && item.type === 1) { event.preventDefault(); openInline(item); }
+  if (event.key === 'Delete') {
+    event.preventDefault();
+    void applyObjectChange(() => ({ action: 'remove', item }));
+  }
+};
+window.addEventListener('resize', positionInline);
 get('apply-text').onclick = () => void applyObjectChange(item => ({ item, action: 'text', text: get('object-text').value }));
-get('add-text').onclick = () => void applyObjectChange((_, geometry) => ({
-  action: 'addText', text: get('new-text').value, x: geometry.width * .08, y: geometry.height * .85, size: 14
-}));
 get('apply-position').onclick = () => void applyObjectChange(item => ({
   item, action: 'position', x: get('object-x').valueAsNumber, y: get('object-y').valueAsNumber,
   width: get('object-w').valueAsNumber, height: get('object-h').valueAsNumber
