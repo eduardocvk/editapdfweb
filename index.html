@@ -36,9 +36,40 @@
           <button id="rotate" type="button">Girar</button>
           <button id="duplicate" type="button">Duplicar</button>
           <button id="remove" type="button">Eliminar</button>
+          <button id="edit" type="button" aria-pressed="false">Editar objetos</button>
         </div>
         <canvas id="canvas" aria-label="Vista previa de la página"></canvas>
       </div>
+      <aside id="object-editor" class="object-editor" hidden>
+        <h2>Texto e imágenes</h2>
+        <fieldset id="object-controls">
+          <label for="object-list">Objeto de la página</label>
+          <select id="object-list"></select>
+          <div id="text-fields" hidden>
+            <label for="object-text">Texto</label>
+            <input id="object-text" type="text" maxlength="500">
+            <button id="apply-text" type="button">Aplicar texto</button>
+          </div>
+          <div id="position-fields" hidden>
+            <div class="measurements">
+              <label>X (pt)<input id="object-x" type="number" step="0.1"></label>
+              <label>Y (pt)<input id="object-y" type="number" step="0.1"></label>
+              <label id="width-label">Ancho (pt)<input id="object-w" type="number" min="0.1" step="0.1"></label>
+              <label id="height-label">Alto (pt)<input id="object-h" type="number" min="0.1" step="0.1"></label>
+            </div>
+            <button id="apply-position" type="button">Aplicar posición y tamaño</button>
+            <button id="replace-image" type="button" hidden>Sustituir imagen</button>
+            <button id="delete-object" type="button">Eliminar objeto</button>
+          </div>
+          <div class="new-object">
+            <label for="new-text">Texto nuevo</label>
+            <input id="new-text" type="text" maxlength="500">
+            <button id="add-text" type="button">Añadir texto</button>
+            <button id="add-image" type="button">Añadir imagen</button>
+            <input id="object-file" type="file" accept=".jpg,.jpeg,.png" hidden>
+          </div>
+        </fieldset>
+      </aside>
     </section>
   </main>
   <footer><a href="https://github.com/eduardocvk/editapdfweb">Código fuente</a></footer>
