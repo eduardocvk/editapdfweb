@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' blob: data:; style-src 'self'; font-src 'self' blob: data:; connect-src 'self'; object-src 'none'; base-uri 'none'">
+  <title>EditaPDF Web</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="./"><span aria-hidden="true">▤</span> EditaPDF <small>Web</small></a>
+    <div class="actions">
+      <button id="open" type="button">Abrir archivos</button>
+      <button id="save" type="button" class="primary" disabled>Descargar PDF</button>
+      <input id="files" type="file" accept=".pdf,.jpg,.jpeg,.png" multiple hidden>
+    </div>
+  </header>
+  <main>
+    <p id="status" role="status" aria-live="polite"></p>
+    <section id="empty" class="empty">
+      <h1>Organiza tu PDF</h1>
+      <p>Arrastra PDF, JPG o PNG aquí.</p>
+      <button id="choose" class="primary" type="button">Elegir archivos</button>
+    </section>
+    <section id="workspace" class="workspace" hidden>
+      <div class="pages">
+        <h1 id="count">Páginas</h1>
+        <ol id="list" aria-label="Orden de páginas"></ol>
+      </div>
+      <div class="preview">
+        <div class="preview-controls">
+          <button id="up" type="button" aria-label="Mover página arriba" title="Mover página arriba">↑</button>
+          <button id="down" type="button" aria-label="Mover página abajo" title="Mover página abajo">↓</button>
+          <button id="rotate" type="button">Girar</button>
+          <button id="duplicate" type="button">Duplicar</button>
+          <button id="remove" type="button">Eliminar</button>
+        </div>
+        <canvas id="canvas" aria-label="Vista previa de la página"></canvas>
+      </div>
+    </section>
+  </main>
+  <footer><a href="https://github.com/eduardocvk/editapdfweb">Código fuente</a></footer>
+</body>
+</html>
